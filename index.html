@@ -2260,7 +2260,13 @@ $("importFile").onchange = async (ev) => {
 const CSV_SKIP = new Set(["curve", ADJ_GLOBAL.key, ...ADJ_DAYS.map(f => f.key), "loc"]);
 function csvRows(f) {
   // Column list: each entry is [heading, value for one reading]. Chem feed GPD sits right after the pump boxes.
-  const COLS = [["Arrived", (e) => e.arrived ? fmtTime(e.arrived) : ""], ["Left", (e) => e.left ? fmtTime(e.left) : ""]];
+  // Day and site times: from the Today record (check in/out, lunch) and the site visit (arrived/left), so later fixes show too
+  const vt = (e, k) => (k.v ||= (visits[visitKey(k.c, k.s, e.date)] || {}));
+  const dy = (e, k) => days[e.date] || {}, ft2 = hm => hm ? fmtTime(hm) : "";
+  const COLS = [["Check in", (e, k) => ft2(dy(e, k).in)],
+    ["Travel min", (e, k) => { const a = vt(e, k).a || e.arrived; const t = a ? travelTo(k.c, k.s, e.date, hm2m(a)).travelMin : undefined; return t == null ? "" : String(t); }],
+    ["Arrived", (e, k) => ft2(vt(e, k).a || e.arrived)], ["Left", (e, k) => ft2(vt(e, k).l || e.left)],
+    ["Lunch out", (e, k) => ft2(dy(e, k).ls)], ["Lunch in", (e, k) => ft2(dy(e, k).le)], ["Check out", (e, k) => ft2(dy(e, k).out)]];
   ALL.filter(x => !CSV_SKIP.has(x.key)).forEach(x => {
     COLS.push([colOf(x), x.key === "treatedBy" ? (e) => linkName(e.treatedBy) : x.key.endsWith("Timer") ? (e) => timerSummary(e[x.key]) : (e) => e[x.key]]);
     if (x.key === "p2Hrs") COLS.push(["Chem feed GPD", (e, k) => k.gpd == null ? "" : k.gpd.toFixed(2)]);
@@ -2283,7 +2289,7 @@ function csvRows(f) {
       for (const e of h) {
         if (f.from && e.date < f.from) continue;
         if (f.to && e.date > f.to) continue;
-        const k = calc(e);
+        const k = { ...calc(e), c, s };
         rows.push([c, s, e.date, ...COLS.map(x => x[1](e, k))]);
       }
     }
@@ -2641,17 +2647,20 @@ function dynReading(rec, c, s, date, id, complete) {
 }
 // The whole visit in one package for the flow: visit (times, GPD, complete), time entries, parts, readings.
 // Take Five is added once its questions are in the app.
-function dynVisit(rec, c, s, date, id, complete, times) {
-  const iso = hm => { if (!hm) return undefined; const [y, mo, d] = date.split("-").map(Number), [h, mi] = hm.split(":").map(Number); return new Date(y, mo - 1, d, h, mi).toISOString(); };
-  const aM = hm2m(times.a), lM = hm2m(times.l), siteMin = visitMinutes(times.a, times.l);
-  // Travel: from the last site left earlier that day (or check in) to arriving here
+// Travel: from the last site left earlier that day (or check in) to arriving here
+function travelTo(c, s, date, aM) {
   let prevM = days[date] && days[date].in ? hm2m(days[date].in) : null;
   for (const [k, v] of Object.entries(visits)) {
     const [, , dd] = k.split("\u0001"); if (dd !== date || !v.l || k === visitKey(c, s, date)) continue;
     const l = hm2m(v.l); if (aM != null && l != null && l <= aM && (prevM == null || l > prevM)) prevM = l;
   }
   for (const e of (days[date] && days[date].ind) || []) { const l = hm2m(e.l); if (aM != null && l != null && l <= aM && (prevM == null || l > prevM)) prevM = l; }   // admin etc. before this site isn't travel
-  const travelMin = aM != null && prevM != null && aM >= prevM ? aM - prevM : undefined;
+  return { prevM, travelMin: aM != null && prevM != null && aM >= prevM ? aM - prevM : undefined };
+}
+function dynVisit(rec, c, s, date, id, complete, times) {
+  const iso = hm => { if (!hm) return undefined; const [y, mo, d] = date.split("-").map(Number), [h, mi] = hm.split(":").map(Number); return new Date(y, mo - 1, d, h, mi).toISOString(); };
+  const aM = hm2m(times.a), lM = hm2m(times.l), siteMin = visitMinutes(times.a, times.l);
+  const { prevM, travelMin } = travelTo(c, s, date, aM);
   const tech = safeName(getName()), comments = String(rec.chemInfo || ""), bk = bookingFor(c, s);
   const visit = { visitId: id, workOrder: bk ? bk.wo : undefined, takeFive: !!(visits[visitKey(c, s, date)] || {}).t5, takeFiveComments: (visits[visitKey(c, s, date)] || {}).t5c || undefined, county: c, site: s, tech, date, arrive: iso(times.a), leave: iso(times.l), travelMin, siteMin: siteMin ?? undefined,
     doseGpd: num(rec.chemGpd) ?? undefined, confirmed: false, complete: !!complete, result: "Pass", comments: comments || undefined };
