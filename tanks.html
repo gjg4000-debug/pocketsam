@@ -54,9 +54,10 @@ a{color:var(--brand)}
   <div class="bar">
     <select id="county" aria-label="County / City"></select>
     <button id="refresh" class="p">REFRESH</button>
-    <button id="impBtn" title="Import levels from the tank monitoring export (.csv)">Import levels</button>
+    <button id="impBtn" title="Import levels from the tank monitoring export (.csv), or a tank pack (.json)">Import levels</button>
+    <button id="expBtn" title="Save levels, tank sizes, feed rates and site matches as one file to send to someone else">Export for another phone</button>
     <button id="ddBtn" title="Delta Dose summary for your morning email">📋 DD summary</button>
-    <input type="file" id="impFile" accept=".csv,text/csv,.txt" hidden>
+    <input type="file" id="impFile" accept=".csv,.json,text/csv,application/json,.txt" hidden>
     <span class="status" id="status"></span>
     <button id="backBtn" title="Back to Pocket SAM">← Pocket SAM</button>
   </div>
@@ -70,7 +71,7 @@ a{color:var(--brand)}
   <div id="none"></div>
   <h2 id="h2air" hidden>H2S monitors (air)</h2>
   <div id="air"></div>
-  <p class="small"><a href="index.html">← Back to Pocket SAM</a> · page version T10</p>
+  <p class="small"><a href="index.html">← Back to Pocket SAM</a> · page version T11</p>
 </div>
 
 <div id="toast" role="status"></div>
@@ -477,9 +478,34 @@ function guessSite(cust, name, tanks) {
 let impRows = [];
 const NEW = "~new";   // no Pocket SAM site: show it as its own tank from the export
 $("impBtn").onclick = () => { $("impFile").value = ""; $("impFile").click(); };
+/* ---------- Tank pack: levels, tank sizes, feed rates, DD settings and site matches in one .json file ----------
+   For someone not on the team sync (e.g. Dave). Import it with Import levels on his phone or desktop. */
+const PACK_KIND = "pocketsam-tank-pack";
+const mergedTeam = f => { const out = { ...shared(f) }; for (const [k, v] of Object.entries(pending[f])) { if (v) out[k] = v; else delete out[k]; } return out; };
+$("expBtn").onclick = () => {
+  const pack = { kind: PACK_KIND, v: 1, made: new Date().toISOString(), by: (() => { try { return localStorage.getItem("pocketsam-techname") || ""; } catch (e) { return ""; } })(),
+    levels: mergedTeam("levels"), sizes: mergedTeam("sizes"), rates: mergedTeam("rates"), dd: mergedTeam("dd"), matches: mergedTeam("matches") };
+  const blob = new Blob([JSON.stringify(pack, null, 1)], { type: "application/json" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `tank-pack-${dkey(new Date())}.json`;
+  document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  toast(`Saved ${Object.keys(pack.levels).length} tank level(s), ${Object.keys(pack.sizes).length} size(s), ${Object.keys(pack.rates).length} rate(s)`);
+};
+function importPack(text) {
+  let pack; try { pack = JSON.parse(text); } catch (e) { toast("That file isn't a tank pack."); return; }
+  if (!pack || pack.kind !== PACK_KIND) { toast("That .json isn't a tank pack from Pocket SAM."); return; }
+  const added = { levels: 0, sizes: 0, rates: 0, dd: 0, matches: 0 };
+  // Levels: keep whichever reading is newer, so an old pack never overwrites a fresh import
+  for (const [k, v] of Object.entries(pack.levels || {})) { const cur = teamGet("levels", k); if (v && (!cur || (v.ts || 0) > (cur.ts || 0))) { pending.levels[k] = v; added.levels++; } }
+  // Sizes, rates, DD settings and matches: fill in only what isn't already set here
+  for (const f of ["sizes", "rates", "dd", "matches"]) for (const [k, v] of Object.entries(pack[f] || {})) { if (v != null && teamGet(f, k) == null) { pending[f][k] = v; added[f]++; } }
+  for (const f of Object.keys(added)) savePending(f);
+  toast(`Tank pack imported: ${added.levels} level(s), ${added.sizes} size(s), ${added.rates} rate(s)`);
+  render(); setTimeout(refresh, 0);
+}
 $("impFile").onchange = async () => {
   const file = $("impFile").files[0]; if (!file) return;
   const text = await file.text(), rows = parseCsv(text.replace(/^﻿/, ""));
+  if (text.trim().startsWith("{")) { importPack(text); return; }   // a tank pack from Export for another phone
   const head = (rows[0] || []).map(h => String(h).trim().toLowerCase());
   const col = n => head.indexOf(n), colStart = n => head.findIndex(h => h.replace(/[^a-z]/g, "").startsWith(n));
   const ci = { cust: col("customer"), site: col("sitename"), when: col("lastupdate"), inv: col("inventory"), cap: col("capacity"), feed: colStart("actualfeed"), prod: col("product"),
