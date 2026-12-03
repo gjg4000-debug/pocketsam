@@ -504,7 +504,7 @@ $("impFile").onchange = async () => {
     const rem = teamGet("matches", id), remKey = rem && typeof rem === "object" ? rem.key : rem, manual = !!(rem && rem.manual);
     const remembered = manual ? remKey : (remKey && remKey !== "skip" && countyFits(cust, remKey) ? remKey : null);
     const feed = ci.feed >= 0 ? feedOf(r[ci.feed]) : null;
-    return { hb: hbOf(r), id, cust, name, inv: galOf(r[ci.inv]), cap: ci.cap >= 0 ? galOf(r[ci.cap]) : null, feed: feed ? feed : null, prod: ci.prod >= 0 ? String(r[ci.prod] || "").trim() : "", ts: ci.when >= 0 ? parseWhen(r[ci.when]) : Date.now(), whenTxt: ci.when >= 0 ? r[ci.when] : "",
+    return { hb: hbOf(r), id, cust, name, inv: galOf(r[ci.inv]), cap: ci.cap >= 0 ? galOf(r[ci.cap]) : null, feed: feed != null ? feed : null, prod: ci.prod >= 0 ? String(r[ci.prod] || "").trim() : "", ts: ci.when >= 0 ? parseWhen(r[ci.when]) : Date.now(), whenTxt: ci.when >= 0 ? r[ci.when] : "",
       key: remembered === "skip" ? "skip" : (remembered || guessSite(cust, name, tanks) || NEW), remembered };
   }).filter(r => r.name && r.inv != null);
   if (!impRows.length) { if (nAir) { toast(`${nAir} H2S monitor reading(s) saved`); render(); refresh(); } else toast("No tank rows found in that file"); return; }
