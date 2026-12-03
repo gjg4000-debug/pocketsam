@@ -574,7 +574,9 @@ function ddSummary() {
     withFeed++;
     const ds = teamGet("dd", x.key) || {}, set = ds.target > 0 ? ds.target : (x.gpdSam > 0 ? x.gpdSam : x.gpd), off = ds.pct > 0 ? ds.pct / 100 : ddOff();
     if (!(set > 0)) { noSet.push(`${x.label} (${Math.round(im.feed * 10) / 10} GPD)`); return; }   // nothing to compare against: list it so it isn't missed
-    if (Math.abs(im.feed - set) / set < off) return;
+    // Flag when either number is off target: the monitor's feed rate, or the tank's own 24-hour drop if it was imported
+    const dropOff = typeof im.drop24 === "number" && Math.abs(im.drop24 - set) / set >= off;
+    if (Math.abs(im.feed - set) / set < off && !dropOff) return;
     // Leave the sample point part off the name: "5 and 5 SP" → "5"
     const nm = x.s.replace(/\s+(and|&|\+|\/)\s+.*\bSP\b.*$/i, "").replace(/\s*[-(]?\s*\bSP\b\)?\s*$/i, "").trim() || x.s;
     // Tank level from the same import, gallons only, e.g. "· 1140 gal"
