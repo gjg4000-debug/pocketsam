@@ -506,7 +506,8 @@ $("impFile").onchange = async () => {
     const feed = ci.feed >= 0 ? feedOf(r[ci.feed]) : null;
     const drop24 = ci.drop24 >= 0 ? feedOf(r[ci.drop24]) : null;   // the tank's own 24-hour drop, to compare with the feed rate
     return { hb: hbOf(r), id, cust, name, inv: galOf(r[ci.inv]), cap: ci.cap >= 0 ? galOf(r[ci.cap]) : null, feed: feed != null ? feed : null, drop24, prod: ci.prod >= 0 ? String(r[ci.prod] || "").trim() : "", ts: ci.when >= 0 ? parseWhen(r[ci.when]) : Date.now(), whenTxt: ci.when >= 0 ? r[ci.when] : "",
-      key: remembered === "skip" ? "skip" : (remembered || guessSite(cust, name, tanks) || NEW), remembered };
+      key: remembered === "skip" ? "skip" : (remembered || guessSite(cust, name, tanks) || NEW), remembered,
+      needs: !remembered && !guessSite(cust, name, tanks) };   // no remembered pick and no name match: ask once
   }).filter(r => r.name && r.inv != null);
   if (!impRows.length) { if (nAir) { toast(`${nAir} H2S monitor reading(s) saved`); render(); refresh(); } else toast("No tank rows found in that file"); return; }
   if (nAir) setTimeout(() => toast(`Also saved ${nAir} H2S monitor reading(s), at the bottom`), 2800);
@@ -524,9 +525,12 @@ $("impFile").onchange = async () => {
   const seen = {}; impRows.forEach(r => { if (real(r.key)) seen[r.key] = (seen[r.key] || 0) + 1; });
   const dups = impRows.filter(r => real(r.key) && seen[r.key] > 1);
   dups.forEach(r => { const i = impRows.indexOf(r), el = L.children[i]; if (el) { const w = document.createElement("div"); w.className = "small"; w.style.color = "var(--crit)"; w.textContent = "⚠ Two rows matched to this same site. Pick the right one, skip the other."; el.append(w); } });
-  // No pop-up unless two export rows land on the same Pocket SAM site
-  if (!dups.length) { saveImport(); return; }
-  $("impMsg").textContent = `⚠ ${dups.length} rows in the file landed on the same site (red notes). Pick the right site for each, or skip one, then Save. Your picks are remembered for next time.`;
+  // Pop-up when two export rows land on the same site, or a row has no match yet (picks are remembered after that)
+  const needs = impRows.filter(r => r.needs);
+  if (!dups.length && !needs.length) { saveImport(); return; }
+  $("impMsg").textContent = dups.length
+    ? `⚠ ${dups.length} rows in the file landed on the same site (red notes). Pick the right site for each, or skip one, then Save. Your picks are remembered for next time.`
+    : `${needs.length} row(s) in the file don't match a tank yet. Pick the tank for each (or skip it), then Save. Your picks are remembered for next time.`;
   $("imp").showModal();
 };
 $("impCx").onclick = () => $("imp").close();
@@ -534,7 +538,7 @@ $("impOk").onclick = () => saveImport();
 function saveImport() {
   let n = 0;
   impRows.forEach(r => {
-    if (r.changed) pending.matches[r.id] = { key: r.key || NEW, manual: 1 };           // only picks you make are remembered
+    if (r.changed || r.needs) pending.matches[r.id] = { key: r.key || NEW, manual: 1 };           // only picks you make are remembered
     const ik = IMP + r.id, own = r.key === NEW || !r.key;
     if (!own && teamGet("levels", ik)) pending.levels[ik] = null;                       // now matched or skipped: drop its own-tank copy
     if (r.key === "skip") return;
