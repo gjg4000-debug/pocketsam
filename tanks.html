@@ -482,7 +482,7 @@ $("impFile").onchange = async () => {
   const text = await file.text(), rows = parseCsv(text.replace(/^﻿/, ""));
   const head = (rows[0] || []).map(h => String(h).trim().toLowerCase());
   const col = n => head.indexOf(n), colStart = n => head.findIndex(h => h.replace(/[^a-z]/g, "").startsWith(n));
-  const ci = { cust: col("customer"), site: col("sitename"), when: col("lastupdate"), inv: col("inventory"), cap: col("capacity"), feed: colStart("actualfeed"), prod: col("product"),
+  const ci = { cust: col("customer"), site: col("sitename"), when: col("lastupdate"), inv: col("inventory"), cap: col("capacity"), feed: colStart("actualfeed"), drop24: colStart("hourtankdrop"), prod: col("product"),
     type: colStart("sitetype"), status: (i => i >= 0 ? i : 1)(colStart("sitestatus")), h2s: head.findIndex(h => h.replace(/[^a-z0-9]/g, "").startsWith("h2slevel")) };
   if (ci.site < 0 || ci.inv < 0) { toast("That isn't the monitoring export (.csv with SiteName and Inventory). Pocket SAM backups and site lists go in Pocket SAM's IMPORT."); return; }
   const tanks = chemSites().filter(x => x.chem !== "Nutrient" && !x.imp);
@@ -504,7 +504,8 @@ $("impFile").onchange = async () => {
     const rem = teamGet("matches", id), remKey = rem && typeof rem === "object" ? rem.key : rem, manual = !!(rem && rem.manual);
     const remembered = manual ? remKey : (remKey && remKey !== "skip" && countyFits(cust, remKey) ? remKey : null);
     const feed = ci.feed >= 0 ? feedOf(r[ci.feed]) : null;
-    return { hb: hbOf(r), id, cust, name, inv: galOf(r[ci.inv]), cap: ci.cap >= 0 ? galOf(r[ci.cap]) : null, feed: feed != null ? feed : null, prod: ci.prod >= 0 ? String(r[ci.prod] || "").trim() : "", ts: ci.when >= 0 ? parseWhen(r[ci.when]) : Date.now(), whenTxt: ci.when >= 0 ? r[ci.when] : "",
+    const drop24 = ci.drop24 >= 0 ? feedOf(r[ci.drop24]) : null;   // the tank's own 24-hour drop, to compare with the feed rate
+    return { hb: hbOf(r), id, cust, name, inv: galOf(r[ci.inv]), cap: ci.cap >= 0 ? galOf(r[ci.cap]) : null, feed: feed != null ? feed : null, drop24, prod: ci.prod >= 0 ? String(r[ci.prod] || "").trim() : "", ts: ci.when >= 0 ? parseWhen(r[ci.when]) : Date.now(), whenTxt: ci.when >= 0 ? r[ci.when] : "",
       key: remembered === "skip" ? "skip" : (remembered || guessSite(cust, name, tanks) || NEW), remembered };
   }).filter(r => r.name && r.inv != null);
   if (!impRows.length) { if (nAir) { toast(`${nAir} H2S monitor reading(s) saved`); render(); refresh(); } else toast("No tank rows found in that file"); return; }
@@ -542,7 +543,7 @@ function saveImport() {
     // Filled since the last import: the level went up more than 50 gal (more than sensor wobble), so that day's feed reading isn't trusted for DD
     const cap = r.cap || sizeOf(key) || 0, rise = cur && cur.gal != null ? r.inv - cur.gal : 0;
     const filled = (cur && r.ts > cur.ts && rise > 50) || (cur && cur.filled && cur.ts === r.ts);
-    if (!cur || (cur.typed ? r.ts > cur.ts : (cur.id !== r.id || !(cur.ts > r.ts)))) { pending.levels[key] = { gal: r.inv, ts: r.ts, at: r.whenTxt, id: r.id, ...(typeof r.feed === "number" ? { feed: r.feed } : {}), ...(filled ? { filled: 1 } : {}), ...(r.hb ? { hb: 1 } : {}), ...(!r.feed && (r.cap || sizeOf(key)) > 0 && r.inv >= (r.cap || sizeOf(key)) * 0.99 ? { full: 1 } : {}), ...(own ? { name: tankName(r.name), cust: r.cust, prod: r.prod } : {}) }; n++; }
+    if (!cur || (cur.typed ? r.ts > cur.ts : (cur.id !== r.id || !(cur.ts > r.ts)))) { pending.levels[key] = { gal: r.inv, ts: r.ts, at: r.whenTxt, id: r.id, ...(typeof r.feed === "number" ? { feed: r.feed } : {}), ...(typeof r.drop24 === "number" ? { drop24: r.drop24 } : {}), ...(filled ? { filled: 1 } : {}), ...(r.hb ? { hb: 1 } : {}), ...(!r.feed && (r.cap || sizeOf(key)) > 0 && r.inv >= (r.cap || sizeOf(key)) * 0.99 ? { full: 1 } : {}), ...(own ? { name: tankName(r.name), cust: r.cust, prod: r.prod } : {}) }; n++; }
     if (r.cap > 0) pending.sizes[key] = r.cap;
   });
   ["matches", "levels", "sizes"].forEach(savePending);
@@ -557,11 +558,15 @@ function saveImport() {
 const DD_HOURS = 24;
 const ddOff = () => { const v = Number(localStorage.getItem("pocketsam-ddpct")); return (v > 0 && v < 100 ? v : 15) / 100; };
 function ddSummary() {
-  const byCounty = {}, fresh = Date.now() - DD_HOURS * 3600e3, noSet = []; let n = 0, withFeed = 0;
+  const byCounty = {}, fresh = Date.now() - DD_HOURS * 3600e3, noSet = [], why = { noFeed: [], delivery: [], stale: [], filled: [] }; let n = 0, withFeed = 0;
   chemSites().filter(x => x.chem !== "Nutrient").forEach(x => {
     const im = teamGet("levels", x.key);
     // A feed of exactly 0 counts (the worst case, a pump that stopped); negative is a delivery, so it's skipped
-    if (!im || typeof im.feed !== "number" || im.feed < 0 || !(im.ts >= fresh) || im.filled) return;   // filled since the last import: skip it today
+    if (!im) return;   // no monitor reading at all: not a monitored site
+    if (typeof im.feed !== "number") { why.noFeed.push(x.label); return; }   // reading saved, but no feed number
+    if (im.feed < 0) { why.delivery.push(x.label); return; }   // negative feed is a delivery
+    if (!(im.ts >= fresh)) { why.stale.push(x.label); return; }   // reading older than 24 hours
+    if (im.filled) { why.filled.push(x.label); return; }   // filled since the last import: skip it today
     withFeed++;
     const ds = teamGet("dd", x.key) || {}, set = ds.target > 0 ? ds.target : (x.gpdSam > 0 ? x.gpdSam : x.gpd), off = ds.pct > 0 ? ds.pct / 100 : ddOff();
     if (!(set > 0)) { noSet.push(`${x.label} (${Math.round(im.feed * 10) / 10} GPD)`); return; }   // nothing to compare against: list it so it isn't missed
@@ -572,11 +577,14 @@ function ddSummary() {
     const lvl = im.gal != null ? ` · ${Math.round(im.gal)} gal` : "";
     // How far off target, e.g. "-58%" when underfeeding, "+20%" when over
     const pc = Math.round((im.feed - set) / set * 100), pcs = (pc > 0 ? "+" : "") + pc + "%";
-    (byCounty[x.c] ||= []).push(`${nm} DD ${Math.round(im.feed)}/${Math.round(set)} (${pcs})${lvl}`); n++;
+    let line = `${nm} DD ${Math.round(im.feed)}/${Math.round(set)} (${pcs})${lvl}`;
+    // The tank's own 24-hour drop disagrees with the feed rate: show both, so you can see which one is driving the flag
+    if (typeof im.drop24 === "number" && Math.abs(im.drop24 - im.feed) / set >= off) line += ` · 24h drop ${Math.round(im.drop24)}`;
+    (byCounty[x.c] ||= []).push(line); n++;
   });
   const lines = Object.keys(byCounty).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
     .map(c => `${c}:\n` + byCounty[c].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join("\n"));
-  return { text: lines.join("\n\n"), n, withFeed, noSet };
+  return { text: lines.join("\n\n"), n, withFeed, noSet, why };
 }
 function ddShow() {
   const r = ddSummary(), pc = Math.round(ddOff() * 100);
@@ -585,6 +593,12 @@ function ddShow() {
     : r.n ? `${r.n} Delta Dose(s): pumped / set for (gal/day). Each site uses its own DD % and target if you saved them in Update level, otherwise ${pc}% and Pocket SAM\'s GPD. Edit if needed, then COPY.`
     : `No Delta Doses in today's import. Every pump is within its DD alarm % (${pc}% if not set).`;
   if (r.noSet.length) $("ddMsg").textContent += ` ⚠ No target GPD, so not checked: ${r.noSet.join(", ")}. Set one with Set GPD or Update level → Target GPD.`;
+  const w = r.why, parts = [];
+  if (w.noFeed.length) parts.push(`reading has no feed number: ${w.noFeed.join(", ")}`);
+  if (w.delivery.length) parts.push(`delivery reading, skipped: ${w.delivery.join(", ")}`);
+  if (w.stale.length) parts.push(`reading older than 24 hours: ${w.stale.join(", ")}`);
+  if (w.filled.length) parts.push(`refilled since last import: ${w.filled.join(", ")}`);
+  if (parts.length) $("ddMsg").textContent += " ⚠ Not checked: " + parts.join("; ") + ".";
 }
 $("ddBtn").onclick = () => { $("ddPct").value = Math.round(ddOff() * 100); ddShow(); $("ddDlg").showModal(); };
 $("ddPct").oninput = () => { const v = Number($("ddPct").value); if (v > 0 && v < 100) { try { localStorage.setItem("pocketsam-ddpct", String(v)); } catch (e) {} ddShow(); } };
