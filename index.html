@@ -1458,7 +1458,7 @@ $("saveBtn").onclick = async () => {
   else if (rec.completeMonth === month) { delete rec.completeMonth; delete rec.completedOn; }
   // Only add a dated reading when some numbers or notes are filled in; a blank save just marks Complete.
   if (ALL.some(f => rec[f.key]) || rec.cust) {
-    const entry = { id: saveId, date, savedAt: new Date().toISOString(), complete: $("completeChk").checked };
+    const entry = { id: saveId, date, savedAt: new Date().toISOString(), complete: $("completeChk").checked, enteredBy: safeName(getName()) || undefined };
     if (times.a) entry.arrived = times.a; if (times.l) entry.left = times.l;
     [...ALL.map(f => f.key), "chemGpd", "bioGalPerDay", "tankDaysLeft", "cfm", "h2sRemoval", "equip", "cust", "ctypes"].forEach(key => { if (rec[key] != null && rec[key] !== "") entry[key] = rec[key]; });
     const h = (rec[HIST] || []).filter(e => e.date !== date);
@@ -2273,7 +2273,7 @@ function csvRows(f) {
   });
   COLS.push(["Tank empty in days", (e, k) => k.days == null ? "" : k.days.toFixed(1)],
     ["Airflow CFM", (e, k) => k.cfm == null ? "" : String(Math.round(k.cfm))],
-    ["Complete", (e) => e.complete ? "Yes" : ""], ["Other readings", (e) => custText(e)]);
+    ["Complete", (e) => e.complete ? "Yes" : ""], ["Entered by", (e) => e.enteredBy || ""], ["Other readings", (e) => custText(e)]);
   const head = ["County/City", "Site", "Reading date", ...COLS.map(x => x[0])];
   const rows = [head];
   const dated = !!(f.from || f.to);
