@@ -348,6 +348,7 @@ const SAMPLE = [
   { key: "nitrate",  label: "Nitrate residual", hint: "mg/L", num: true },
   { key: "peroxide", label: "Peroxide residual", hint: "mg/L", num: true },
 ];
+const SAMPLE_INFO = { key: "sampleInfo", label: "Sample info", hint: "Comments, parts used", num: false };   // sample-point comments and spare parts (pH meter, nitrate sticks…)
 // Dosing curve (only some sites): 24 hourly mL/min rates for each day Sun..Sat, plus % adjustments.
 // Stored as text: 7 days separated by ";", each day 24 rates separated by "," (or one number if the same all day).
 const CURVE = { key: "curve", label: "Dosing curve", hint: "", num: false };
@@ -395,7 +396,7 @@ const CARB_INFO = { key: "carbInfo", label: "Carbon info", hint: "e.g. vessel si
 const CARB_PORTS = ["cbP1", "cbP2", "cbP3"];
 const SCRUB_KEYS = [SCRUB_SYSTEM, ...SCRUB, SCRUB_INFO].map(f => f.key), CARB_KEYS = [CARB_SYSTEM, ...CARB, CARB_INFO].map(f => f.key);
 const colOf = f => f.col || f.label;
-const ALL = [CHEM_NAME, ...CHEM, P1_TIMER, P2_TIMER, CHEM_TANK, CHEM_TARGET, CHEM_ACTUAL, CHEM_ALARM, CURVE, ADJ_GLOBAL, ...ADJ_DAYS, CHEM_INFO, ...SAMPLE, TREATED, BIO_SYSTEM, ...BIO, BIO_INFO, LOC,
+const ALL = [CHEM_NAME, ...CHEM, P1_TIMER, P2_TIMER, CHEM_TANK, CHEM_TARGET, CHEM_ACTUAL, CHEM_ALARM, CURVE, ADJ_GLOBAL, ...ADJ_DAYS, CHEM_INFO, ...SAMPLE, SAMPLE_INFO, TREATED, BIO_SYSTEM, ...BIO, BIO_INFO, LOC,
   SCRUB_SYSTEM, ...SCRUB, SCRUB_INFO, CARB_SYSTEM, ...CARB, CARB_INFO];
 const HIST = "_history";   // per-site list of dated readings
 
@@ -492,6 +493,12 @@ ADJ_DAYS.forEach(f => {
   cell.append(lab, el); $("adjGrid").append(cell); inputs[f.key] = el;
 });
 SAMPLE.forEach(f => addField($("sampleFields"), f));
+addField($("sampleFields"), SAMPLE_INFO);
+{ // 🔩 next to Sample info: its own parts list (pH meter, nitrate sticks…), picked parts go into that box
+  const ta = inputs.sampleInfo, w = document.createElement("div"); w.className = "hrswrap top"; ta.closest(".row").classList.add("stack"); ta.replaceWith(w);
+  const b = document.createElement("button"); b.type = "button"; b.id = "samplePartsBtn"; b.className = "tbtn"; b.textContent = "🔩"; b.title = "Sample parts";
+  b.onclick = () => openParts("sample"); w.append(ta, b);
+}
 inputs.treatedBy = document.createElement("input"); inputs.treatedBy.type = "hidden"; $("treatBtn").after(inputs.treatedBy);
 BIO.forEach(f => addField($("bioFields"), f)); addField($("bioInfo"), BIO_INFO);
 { // 🔩 next to Biofilter info: its own parts list, picked parts go into that box
@@ -1001,7 +1008,7 @@ function guessEquip(rec) {
   const has = keys => keys.some(k => String(rec[k] ?? "").trim());
   const found = [];
   if (has(["chemName", ...CHEM.map(f => f.key), "chemTank", "chemTarget", "chemActual", "curve", "chemInfo"])) found.push("chem");
-  if (has([...SAMPLE.map(f => f.key), "treatedBy"])) found.push("sample");
+  if (has([...SAMPLE.map(f => f.key), "sampleInfo", "treatedBy"])) found.push("sample");
   if (has(["bioSystem", ...BIO.map(f => f.key), "bioInfo"])) found.push("bio");
   if (has(SCRUB_KEYS)) found.push("scrub");
   if (has(CARB_KEYS)) found.push("carb");
@@ -1738,7 +1745,8 @@ $("treatBtn").onclick = () => {
    (one hidden "Parts list" record), so everyone on the same sync link gets it. Picked parts are added to Comments. */
 const PARTS_KEY = "pocketsam-parts", PARTS_SITE = "Parts list";
 // One list per card: chemical feed ("Parts list", the original) and biofilter ("Biofilter parts list")
-const PARTS = { chem: { rec: PARTS_SITE, box: "chemInfo", name: "Chemical feed", where: "Comments" }, bio: { rec: "Biofilter parts list", box: "bioInfo", name: "Biofilter", where: "Biofilter info" } };
+const PARTS = { chem: { rec: PARTS_SITE, box: "chemInfo", name: "Chemical feed", where: "Comments" }, bio: { rec: "Biofilter parts list", box: "bioInfo", name: "Biofilter", where: "Biofilter info" },
+  sample: { rec: "Sample parts list", box: "sampleInfo", name: "Sample point", where: "Sample info" } };
 function getParts(kind = "chem") {
   const r = (db[SETTINGS] || {})[PARTS[kind].rec];
   if (r && Array.isArray(r.parts)) return r.parts;
@@ -2681,7 +2689,7 @@ function dynVisit(rec, c, s, date, id, complete, times) {
   // Every "Parts:" line counts (each ADD TO COMMENTS adds one). Same part twice = qty 2.
   // "Poppet Valve Kit  W2T201861" (2+ spaces before the number) → name + part number.
   const pc = {};
-  for (const m of (comments + "\n" + String(rec.bioInfo || "")).matchAll(/Parts:\s*([^\n]+)/gi)) for (const x of m[1].split(",")) { const t = x.trim(); if (t) pc[t] = (pc[t] || 0) + 1; }
+  for (const m of (comments + "\n" + String(rec.bioInfo || "") + "\n" + String(rec.sampleInfo || "")).matchAll(/Parts:\s*([^\n]+)/gi)) for (const x of m[1].split(",")) { const t = x.trim(); if (t) pc[t] = (pc[t] || 0) + 1; }
   const parts = Object.entries(pc).map(([t, qty], i) => { const [name, number] = t.split(/\s{2,}/); return { id: id + "-P" + (i + 1), name: name.trim(), ...(number ? { number: number.trim() } : {}), qty }; });
   const readings = ALL.some(f => rec[f.key]) || (rec.cust && Object.values(rec.cust).some(v => String(v).trim())) ? [dynReading(rec, c, s, date, id, complete)] : [];
   const clean = o => { for (const k of Object.keys(o)) if (o[k] === undefined || o[k] === null || o[k] === "") delete o[k]; return o; };
