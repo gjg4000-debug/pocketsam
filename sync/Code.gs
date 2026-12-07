@@ -34,6 +34,7 @@ function doPost(e) {
   lock.waitLock(25000);
   try {
     if (req.action === "push") push(req.ops || [], req.by || "");
+    if (req.action === "readers") return out({ ok: true, readers: readReaders() });
     return out({ ok: true, data: readAll(), deleted: readDeleted() });
   } finally {
     lock.releaseLock();
@@ -55,6 +56,22 @@ function sheet(name, header) {
 
 function sitesSheet() { return sheet(SITES, ["County/City", "Site", "Updated", "By", "Data (used by the app, don't edit)"]); }
 function deletedSheet() { return sheet(DELETED, ["County/City", "Site (blank = whole county)", "Deleted", "By"]); }
+
+// Who saved each reading, from the Readings sheet (Saved, By, County/City, Site, Date).
+// Returns [{c, s, date, by}] so the app can fill "Entered by" for readings saved before the app kept names.
+function readReaders() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sh = ss.getSheetByName(LOG);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const tz = Session.getScriptTimeZone();
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues()
+    .filter(r => r[2] && r[3] && r[4] && String(r[1]).trim())
+    .map(r => ({
+      c: String(r[2]), s: String(r[3]),
+      date: r[4] instanceof Date ? Utilities.formatDate(r[4], tz, "yyyy-MM-dd") : String(r[4]).slice(0, 10),
+      by: String(r[1]).trim()
+    }));
+}
 
 function readAll() {
   const rows = sitesSheet().getDataRange().getValues().slice(1);
