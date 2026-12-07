@@ -2258,6 +2258,14 @@ $("importFile").onchange = async (ev) => {
 // Rows for the spreadsheet export. f = { from, to, county, sites } — blank/null means "all".
 // Left out of the spreadsheet export: the dosing curve and its adjustments (the GPD column already uses them).
 const CSV_SKIP = new Set(["curve", ADJ_GLOBAL.key, ...ADJ_DAYS.map(f => f.key), "loc"]);
+// Names from the team sync log (who pushed each reading), keyed county\u0001site\u0001date. Filled by the export before it builds the CSV.
+let readerNames = {};
+async function loadReaderNames() {
+  readerNames = {};
+  if (!syncCfg) return;
+  try { const j = await api(syncCfg, { action: "readers" }); (j.readers || []).forEach(r => { readerNames[r.c + "\u0001" + r.s + "\u0001" + r.date] = r.by; }); }
+  catch (e) { /* offline or busy: the export still works, names only for readings saved on this phone */ }
+}
 function csvRows(f) {
   // Column list: each entry is [heading, value for one reading]. Chem feed GPD sits right after the pump boxes.
   // Day and site times: from the Today record (check in/out, lunch) and the site visit (arrived/left), so later fixes show too
@@ -2273,7 +2281,7 @@ function csvRows(f) {
   });
   COLS.push(["Tank empty in days", (e, k) => k.days == null ? "" : k.days.toFixed(1)],
     ["Airflow CFM", (e, k) => k.cfm == null ? "" : String(Math.round(k.cfm))],
-    ["Complete", (e) => e.complete ? "Yes" : ""], ["Entered by", (e) => e.enteredBy || ""], ["Other readings", (e) => custText(e)]);
+    ["Complete", (e) => e.complete ? "Yes" : ""], ["Entered by", (e, k) => e.enteredBy || readerNames[k.c + "\u0001" + k.s + "\u0001" + e.date] || ""], ["Other readings", (e) => custText(e)]);
   const head = ["County/City", "Site", "Reading date", ...COLS.map(x => x[0])];
   const rows = [head];
   const dated = !!(f.from || f.to);
@@ -2343,8 +2351,11 @@ $("csvBtn").onclick = () => {
   const update = () => { const n = csvRows(filter()).length - 1; count.textContent = n === 1 ? "1 reading will be exported" : `${n} readings will be exported`; };
   from.onchange = to.onchange = update; csel.onchange = () => { drawSites(); update(); };
   update();
-  dialog("Export spreadsheet (CSV)", box, [{ text: "Cancel" }, { text: "Export", cls: "primary", fn: () => {
-    const f = filter(), rows = csvRows(f);
+  dialog("Export spreadsheet (CSV)", box, [{ text: "Cancel" }, { text: "Export", cls: "primary", fn: async () => {
+    const f = filter();
+    if (f.from && f.to && f.from > f.to) { toast("From date is after To date"); return false; }
+    await loadReaderNames();
+    const rows = csvRows(f);
     if (rows.length < 2) { toast("Nothing to export for that choice"); return false; }
     if (f.from && f.to && f.from > f.to) { toast("From date is after To date"); return false; }
     const esc = (v) => { const s = String(v ?? ""); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
