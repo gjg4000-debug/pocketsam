@@ -38,3 +38,11 @@ link and the password. The link and password are never stored on GitHub.
 - `manifest.webmanifest`, `sw.js`, `icon-*.png` – home-screen install and offline support
 - `sync/Code.gs` – the Google Sheet script used by REFRESH
 - `android/MainActivity.kt` – older Android Studio version (no longer updated)
+
+## Handoff: keeping Pocket SAM going
+
+- **What it is:** one web page (`index.html`) for logging pump feed, readings and spare parts by county and site. It works on a phone and keeps everything on the phone first.
+- **Team sharing:** optional. Readings go to a Google Sheet through `sync/Code.gs`. The Sheet owner sets the sync up once and gives each person the link and passcode in person. Never post those anywhere public.
+- **Rules we've followed:** changes go on a preview branch first and only go to main once the owner says so. Don't change old saved data formats without a plan for existing readings.
+- **Where things are kept:** code and docs in this repo. Private setup details (sheet location, passcodes, deploy steps) are kept outside the repo, by the owner.
+- **If you take this over:** start by reading this README and the comments at the top of `index.html` and `sync/Code.gs`, then test on a demo county before touching real sites.
