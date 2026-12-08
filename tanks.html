@@ -574,9 +574,8 @@ function ddSummary() {
     withFeed++;
     const ds = teamGet("dd", x.key) || {}, set = ds.target > 0 ? ds.target : (x.gpdSam > 0 ? x.gpdSam : x.gpd), off = ds.pct > 0 ? ds.pct / 100 : ddOff();
     if (!(set > 0)) { noSet.push(`${x.label} (${Math.round(im.feed * 10) / 10} GPD)`); return; }   // nothing to compare against: list it so it isn't missed
-    // Flag when either number is off target: the monitor's feed rate, or the tank's own 24-hour drop if it was imported
-    const dropOff = typeof im.drop24 === "number" && Math.abs(im.drop24 - set) / set >= off;
-    if (Math.abs(im.feed - set) / set < off && !dropOff) return;
+    // Flag only when the feed rate is off target (the 24-hour drop is not used)
+    if (Math.abs(im.feed - set) / set < off) return;
     // Leave the sample point part off the name: "5 and 5 SP" → "5"
     const nm = x.s.replace(/\s+(and|&|\+|\/)\s+.*\bSP\b.*$/i, "").replace(/\s*[-(]?\s*\bSP\b\)?\s*$/i, "").trim() || x.s;
     // Tank level from the same import, gallons only, e.g. "· 1140 gal"
@@ -584,8 +583,6 @@ function ddSummary() {
     // How far off target, e.g. "-58%" when underfeeding, "+20%" when over
     const pc = Math.round((im.feed - set) / set * 100), pcs = (pc > 0 ? "+" : "") + pc + "%";
     let line = `${nm} DD ${Math.round(im.feed)}/${Math.round(set)} (${pcs})${lvl}`;
-    // The tank's own 24-hour drop disagrees with the feed rate: show both, so you can see which one is driving the flag
-    if (typeof im.drop24 === "number" && Math.abs(im.drop24 - im.feed) / set >= off) line += ` · 24h drop ${Math.round(im.drop24)}`;
     (byCounty[x.c] ||= []).push(line); n++;
     // Short version for the email button: site, DD %, gallons only
     shortLines.push(`${nm} DD ${pcs}${lvl}`);
