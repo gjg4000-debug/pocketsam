@@ -1715,8 +1715,8 @@ $("cpBtn").onclick = () => {
   const fc = county, fs = site, me = linkKey(fc, fs);
   const current = new Set(controlPointsOf(fc, fs).map(([c, s]) => linkKey(c, s)));
   const items = sites(fc).filter(s => s !== fs).map(s => {
-    const e = latestEntry(db[fc][s]), others = linksOf(e && e.treatedBy).filter(x => x !== me);
-    return { label: s + (others.length ? ` · also ${linkName(others.join(MULTI_SEP))}` : ""), value: linkKey(fc, s), on: current.has(linkKey(fc, s)) };
+    // Show just the site name (no "· also" list of other feeds)
+    return { label: s, value: linkKey(fc, s), on: current.has(linkKey(fc, s)) };
   });
   checkList("Sample point(s) for " + fs, "Check every sample point this feed treats, then DONE.", items, async picked => {
     for (const x of items) {
