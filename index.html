@@ -289,7 +289,7 @@
       Tank levels from the monitoring export don't go here: use <a href="tanks.html">Tank forecast</a> → Import levels.</p>
     <input type="file" id="importFile" accept=".json,.txt,.csv,application/json,text/plain,text/csv" hidden>
   </section>
-  <p class="hint version">Pocket SAM version <span id="appVersion">2026-10-03 (v20.3)</span></p>
+  <p class="hint version">Pocket SAM version <span id="appVersion">2026-10-03 (v20.4)</span></p>
   <p class="hint version"><a href="#" id="demoLink" hidden>Load demo county</a></p>
   <p class="hint version"><a href="#" id="persLink">🔒 Personal</a></p>
   <p class="hint version"><a href="#" id="dynLink">Dynamics test: off</a><span id="bkLink" hidden></span><span id="dayLink" hidden></span></p>
@@ -507,7 +507,8 @@ inputs.treatedBy = document.createElement("input"); inputs.treatedBy.type = "hid
 BIO.forEach(f => addField($("bioFields"), f)); addField($("bioInfo"), BIO_INFO);
 { // ⏱ nutrient timer, right after the Timer ON label
   const sw = document.createElement("button"); sw.type = "button"; sw.id = "bioStopBtn"; sw.className = "tbtn"; sw.textContent = "⏱"; sw.title = "Nutrient timer";
-  $("f_onSec").closest(".row").querySelector("label").after(sw);
+  sw.style.cssText = "display:inline;width:auto;padding:0 4px;margin-left:6px;font-size:14px;line-height:1;vertical-align:baseline;border:0;background:none;box-shadow:none";
+  $("f_onSec").closest(".row").querySelector("label").append(sw); // inside the label: stays on the label line, no layout change
 }
 { // 🔩 next to Biofilter info: its own parts list, picked parts go into that box
   const ta = inputs.bioInfo, w = document.createElement("div"); w.className = "hrswrap top"; ta.closest(".row").classList.add("stack"); ta.replaceWith(w);
