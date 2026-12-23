@@ -224,8 +224,11 @@
   <section class="card" id="bioCard">
     <h2 class="titled"><label for="f_bioSystem" class="pencil" title="Tap to change the system type">✎</label><input type="text" id="f_bioSystem" placeholder="Biofilter" aria-label="System type (Biofilter, Scrubber, Carbon…)" autocomplete="off" autocapitalize="words"></h2>
     <div id="bioFields"></div>
-    <div class="row"><button id="bioTimerBtn" type="button"></button></div>
-    <div class="result" id="bioTimerTxt"></div>
+    <div class="row"><button id="bioStopBtn" type="button" class="tbtn" title="Nutrient timer">⏱</button></div>
+    <dialog id="bioTimerDlg"><b>Nutrient timer</b>
+      <div class="small">Tap ON when the panel's cycle starts, OFF when it stops. Nothing is saved.</div>
+      <div class="result" id="bioTimerTxt"></div>
+      <div class="db"><button class="p" id="bioTimerBtn" type="button"></button><button id="bioTimerClose" type="button">Close</button></div></dialog>
     <div class="result" id="bioResult"></div>
     <div id="bioInfo"></div>
   </section>
@@ -287,7 +290,7 @@
       Tank levels from the monitoring export don't go here: use <a href="tanks.html">Tank forecast</a> → Import levels.</p>
     <input type="file" id="importFile" accept=".json,.txt,.csv,application/json,text/plain,text/csv" hidden>
   </section>
-  <p class="hint version">Pocket SAM version <span id="appVersion">2026-10-03 (v20.3)</span></p>
+  <p class="hint version">Pocket SAM version <span id="appVersion">2026-10-03 (v20.4)</span></p>
   <p class="hint version"><a href="#" id="demoLink" hidden>Load demo county</a></p>
   <p class="hint version"><a href="#" id="persLink">🔒 Personal</a></p>
   <p class="hint version"><a href="#" id="dynLink">Dynamics test: off</a><span id="bkLink" hidden></span><span id="dayLink" hidden></span></p>
@@ -2404,6 +2407,8 @@ $("bioTimerBtn").onclick = () => {
   bioTimerUi();
 };
 setInterval(() => { if (bioT.start) bioTimerUi(); }, 1000);
+$("bioStopBtn").onclick = () => { bioTimerUi(); $("bioTimerDlg").showModal(); };
+$("bioTimerClose").onclick = () => $("bioTimerDlg").close();
 const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 let syncCfg = lsGet(SYNC_KEY, null);        // { url, pass, last }
