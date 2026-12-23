@@ -289,7 +289,7 @@
       Tank levels from the monitoring export don't go here: use <a href="tanks.html">Tank forecast</a> → Import levels.</p>
     <input type="file" id="importFile" accept=".json,.txt,.csv,application/json,text/plain,text/csv" hidden>
   </section>
-  <p class="hint version">Pocket SAM version <span id="appVersion">2026-10-03 (v20.6)</span></p>
+  <p class="hint version">Pocket SAM version <span id="appVersion">2026-10-03 (v20.7)</span></p>
   <p class="hint version"><a href="#" id="demoLink" hidden>Load demo county</a></p>
   <p class="hint version"><a href="#" id="persLink">🔒 Personal</a></p>
   <p class="hint version"><a href="#" id="dynLink">Dynamics test: off</a><span id="bkLink" hidden></span><span id="dayLink" hidden></span></p>
@@ -2389,32 +2389,40 @@ window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault()
 const SYNC_KEY = "pocketsam-sync", QUEUE_KEY = "pocketsam-queue";
 // Nutrient timer on the biofilter: a quick check when the panel is set or changed.
 // Tap ON when the panel's cycle starts, OFF when it stops. Kept only while this page is open; nothing is saved.
-let bioT = { start: null, stopAt: null, lastOn: null, lastOff: null };
+let bioT = { start: null, stopAt: null, lastOn: null, offEnd: null };
+const bioMmss = x => `${Math.floor(x / 60)}:${String(x % 60).padStart(2, "0")}`;
 function bioTimerUi() {
   const rec = currentRecord() || {};
   const pOn = num(rec.onSec), pOff = num(rec.offMin);
   const panel = pOn != null && pOff != null ? `Panel set: ON ${pOn} s, OFF ${pOff} min.` : "Enter the panel's ON seconds and OFF minutes above to compare.";
+  const now = Date.now();
   if (bioT.start) {
     $("bioTimerBtn").textContent = "■ Nutrient OFF";
-    $("bioTimerTxt").textContent = `Nutrient ON for ${Math.floor((Date.now() - bioT.start) / 1000)} s so far. ${panel}`;
+    $("bioTimerBtn").disabled = false;
+    $("bioTimerTxt").textContent = `Nutrient ON for ${Math.floor((now - bioT.start) / 1000)} s so far. ${panel}`;
+  } else if (bioT.stopAt) {
+    const off = Math.floor(((bioT.offEnd ?? now) - bioT.stopAt) / 1000);
+    $("bioTimerBtn").textContent = bioT.offEnd ? "Done" : "■ Stop";
+    $("bioTimerBtn").disabled = !!bioT.offEnd;
+    const next = !bioT.offEnd && pOff != null ? `Next ON in about ${bioMmss(Math.max(0, pOff * 60 - off))}. ` : "";
+    $("bioTimerTxt").textContent = `ON ${bioT.lastOn} s. OFF ${bioMmss(off)}${bioT.offEnd ? " (stopped)" : " so far"}. ` + next + panel;
   } else {
-    const off = bioT.stopAt ? Math.floor((Date.now() - bioT.stopAt) / 1000) : null, mmss = x => `${Math.floor(x / 60)}:${String(x % 60).padStart(2, "0")}`;
-    const next = off != null && pOff != null ? `Next ON in about ${mmss(Math.max(0, pOff * 60 - off))}. ` : "";
     $("bioTimerBtn").textContent = "▶ Nutrient ON";
-    $("bioTimerTxt").textContent = (bioT.lastOn != null ? `Timed: ON ${bioT.lastOn} s${bioT.lastOff != null ? `, OFF ${bioT.lastOff} min before it` : ""}. ` : "Not timed yet. ")
-      + (off != null ? `OFF for ${mmss(off)}. ` : "") + next + panel;
+    $("bioTimerBtn").disabled = false;
+    $("bioTimerTxt").textContent = "Not timed yet. " + panel;
   }
 }
 $("bioTimerBtn").onclick = () => {
   const now = Date.now();
-  if (!bioT.start) bioT = { ...bioT, start: now, lastOff: bioT.stopAt ? Math.round((now - bioT.stopAt) / 6000) / 10 : null };
-  else bioT = { start: null, stopAt: now, lastOn: Math.round((now - bioT.start) / 1000), lastOff: bioT.lastOff };
+  if (bioT.start) bioT = { ...bioT, start: null, stopAt: now, lastOn: Math.round((now - bioT.start) / 1000), offEnd: null };
+  else if (bioT.stopAt) { if (!bioT.offEnd) bioT = { ...bioT, offEnd: now }; }
+  else bioT = { ...bioT, start: now };
   bioTimerUi();
 };
-setInterval(() => { if (bioT.start || bioT.stopAt) bioTimerUi(); }, 1000);
+setInterval(() => { if (bioT.start || (bioT.stopAt && !bioT.offEnd)) bioTimerUi(); }, 1000);
 $("bioStopBtn").onclick = () => { bioTimerUi(); $("bioTimerDlg").showModal(); };
 $("bioTimerClose").onclick = () => $("bioTimerDlg").close();
-$("bioTimerDlg").addEventListener("close", () => { bioT = { start: null, stopAt: null, lastOn: null, lastOff: null }; });
+$("bioTimerDlg").addEventListener("close", () => { bioT = { start: null, stopAt: null, lastOn: null, offEnd: null }; });
 const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 let syncCfg = lsGet(SYNC_KEY, null);        // { url, pass, last }
