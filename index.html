@@ -224,6 +224,10 @@
   <section class="card" id="bioCard">
     <h2 class="titled"><label for="f_bioSystem" class="pencil" title="Tap to change the system type">✎</label><input type="text" id="f_bioSystem" placeholder="Biofilter" aria-label="System type (Biofilter, Scrubber, Carbon…)" autocomplete="off" autocapitalize="words"></h2>
     <div id="bioFields"></div>
+    <dialog id="bioTimerDlg"><b>Nutrient timer</b>
+      <div class="small">Tap ON when the panel's cycle starts, OFF when it stops.</div>
+      <div class="result" id="bioTimerTxt"></div>
+      <div class="db"><button class="p" id="bioTimerBtn" type="button"></button><button id="bioTimerClose" type="button">Close</button></div></dialog>
     <div class="result" id="bioResult"></div>
     <div id="bioInfo"></div>
   </section>
@@ -285,7 +289,7 @@
       Tank levels from the monitoring export don't go here: use <a href="tanks.html">Tank forecast</a> → Import levels.</p>
     <input type="file" id="importFile" accept=".json,.txt,.csv,application/json,text/plain,text/csv" hidden>
   </section>
-  <p class="hint version">Pocket SAM version <span id="appVersion">2026-10-03 (v20)</span></p>
+  <p class="hint version">Pocket SAM version <span id="appVersion">2026-10-03 (v20.1)</span></p>
   <p class="hint version"><a href="#" id="demoLink" hidden>Load demo county</a></p>
   <p class="hint version"><a href="#" id="persLink">🔒 Personal</a></p>
   <p class="hint version"><a href="#" id="dynLink">Dynamics test: off</a><span id="bkLink" hidden></span><span id="dayLink" hidden></span></p>
@@ -504,7 +508,10 @@ BIO.forEach(f => addField($("bioFields"), f)); addField($("bioInfo"), BIO_INFO);
 { // 🔩 next to Biofilter info: its own parts list, picked parts go into that box
   const ta = inputs.bioInfo, w = document.createElement("div"); w.className = "hrswrap top"; ta.closest(".row").classList.add("stack"); ta.replaceWith(w);
   const b = document.createElement("button"); b.type = "button"; b.id = "bioPartsBtn"; b.className = "tbtn"; b.textContent = "🔩"; b.title = "Biofilter parts";
-  b.onclick = () => openParts("bio"); w.append(ta, b);
+  b.onclick = () => openParts("bio");
+  const sw = document.createElement("button"); sw.type = "button"; sw.id = "bioStopBtn"; sw.className = "tbtn"; sw.textContent = "⏱"; sw.title = "Nutrient timer";
+  const col = document.createElement("div"); col.style.cssText = "display:flex;flex-direction:column;gap:4px"; col.append(b, sw);
+  w.append(ta, col);
 }
 for (const [k, id] of [["scrubSystem", "f_scrubSystem"], ["carbSystem", "f_carbSystem"]]) {
   inputs[k] = $(id); inputs[k].addEventListener("input", () => { if (!loading) { dirty = true; updateStatus(); } });
@@ -619,6 +626,7 @@ function compute() {
       + (c.days != null ? "\nTank empty in about " + c.days.toFixed(1) + " days" : ""))
     + "\nAirflow: " + (c.cfm == null ? "enter duct diameter and FPM" : Math.round(c.cfm) + " CFM")
     + (c.removal == null ? "" : "\nH2S removal: " + remTxt(c.removal) + "%");
+  bioTimerUi();
   const cr = currentRecord();
   $("scrubResult").textContent = airText(airCalc(cr, "scDuct", "scFpm", "scIn", "scOut"));
   $("carbResult").textContent = airText(airCalc(cr, "cbDuct", "cbFpm", "cbIn", carbOutKey(cr))) + (carbOutKey(cr) !== "cbOut" ? " (to port " + carbOutKey(cr).slice(-1) + ")" : "");
@@ -2379,6 +2387,44 @@ window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault()
    SAVE / CONFIRM / DELETE / IMPORT queue a change and send it right away (or when signal comes back).
    REFRESH sends anything waiting and pulls in everyone's latest. The link + password stay on this device. */
 const SYNC_KEY = "pocketsam-sync", QUEUE_KEY = "pocketsam-queue";
+// Nutrient timer on the biofilter: a quick check when the panel is set or changed.
+// Tap ON when the panel's cycle starts, OFF when it stops. Kept only while this page is open; nothing is saved.
+let bioT = { start: null, stopAt: null, lastOn: null, offEnd: null };
+const bioMmss = x => `${Math.floor(x / 60)}:${String(x % 60).padStart(2, "0")}`;
+function bioTimerUi() {
+  const rec = currentRecord() || {};
+  const pOn = num(rec.onSec), pOff = num(rec.offMin);
+  const panel = pOn != null && pOff != null ? `Panel set: ON ${pOn} s, OFF ${pOff} min.` : "";
+  const now = Date.now();
+  if (bioT.start) {
+    $("bioTimerBtn").textContent = "■ Nutrient OFF";
+    $("bioTimerBtn").disabled = false;
+    $("bioTimerTxt").textContent = `Nutrient ON for ${Math.floor((now - bioT.start) / 1000)} s so far. ${panel}`;
+  } else if (bioT.stopAt) {
+    const off = Math.floor(((bioT.offEnd ?? now) - bioT.stopAt) / 1000);
+    $("bioTimerBtn").textContent = bioT.offEnd ? "Done" : "■ Stop";
+    $("bioTimerBtn").disabled = !!bioT.offEnd;
+    const next = !bioT.offEnd && pOff != null ? `Next ON in about ${bioMmss(Math.max(0, pOff * 60 - off))}. ` : "";
+    $("bioTimerTxt").textContent = bioT.offEnd
+      ? `ON ${bioT.lastOn} s. OFF ${bioMmss(off)} (stopped).`
+      : `ON ${bioT.lastOn} s. OFF ${bioMmss(off)} so far. ` + next + panel;
+  } else {
+    $("bioTimerBtn").textContent = "▶ Nutrient ON";
+    $("bioTimerBtn").disabled = false;
+    $("bioTimerTxt").textContent = panel;
+  }
+}
+$("bioTimerBtn").onclick = () => {
+  const now = Date.now();
+  if (bioT.start) bioT = { ...bioT, start: null, stopAt: now, lastOn: Math.round((now - bioT.start) / 1000), offEnd: null };
+  else if (bioT.stopAt) { if (!bioT.offEnd) bioT = { ...bioT, offEnd: now }; }
+  else bioT = { ...bioT, start: now };
+  bioTimerUi();
+};
+setInterval(() => { if (bioT.start || (bioT.stopAt && !bioT.offEnd)) bioTimerUi(); }, 1000);
+$("bioStopBtn").onclick = () => { bioTimerUi(); $("bioTimerDlg").showModal(); };
+$("bioTimerClose").onclick = () => $("bioTimerDlg").close();
+$("bioTimerDlg").addEventListener("close", () => { bioT = { start: null, stopAt: null, lastOn: null, offEnd: null }; });
 const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 let syncCfg = lsGet(SYNC_KEY, null);        // { url, pass, last }
