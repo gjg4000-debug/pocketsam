@@ -2392,26 +2392,22 @@ const SYNC_KEY = "pocketsam-sync", QUEUE_KEY = "pocketsam-queue";
 let bioT = { start: null, stopAt: null, lastOn: null, offEnd: null };
 const bioMmss = x => `${Math.floor(x / 60)}:${String(x % 60).padStart(2, "0")}`;
 function bioTimerUi() {
-  const rec = currentRecord() || {};
-  const pOn = num(rec.onSec), pOff = num(rec.offMin);
-  const panel = pOn != null && pOff != null ? `Panel set: ON ${pOn} s, OFF ${pOff} min.` : "";
   const now = Date.now();
   if (bioT.start) {
     $("bioTimerBtn").textContent = "■ Nutrient OFF";
     $("bioTimerBtn").disabled = false;
-    $("bioTimerTxt").textContent = `Nutrient ON for ${Math.floor((now - bioT.start) / 1000)} s so far. ${panel}`;
+    $("bioTimerTxt").textContent = `Nutrient ON for ${Math.floor((now - bioT.start) / 1000)} s so far.`;
   } else if (bioT.stopAt) {
     const off = Math.floor(((bioT.offEnd ?? now) - bioT.stopAt) / 1000);
     $("bioTimerBtn").textContent = bioT.offEnd ? "Done" : "■ Stop";
     $("bioTimerBtn").disabled = !!bioT.offEnd;
-    const next = !bioT.offEnd && pOff != null ? `Next ON in about ${bioMmss(Math.max(0, pOff * 60 - off))}. ` : "";
     $("bioTimerTxt").textContent = bioT.offEnd
       ? `ON ${bioT.lastOn} s. OFF ${bioMmss(off)} (stopped).`
-      : `ON ${bioT.lastOn} s. OFF ${bioMmss(off)} so far. ` + next + panel;
+      : `ON ${bioT.lastOn} s. OFF ${bioMmss(off)} so far.`;
   } else {
     $("bioTimerBtn").textContent = "▶ Nutrient ON";
     $("bioTimerBtn").disabled = false;
-    $("bioTimerTxt").textContent = panel;
+    $("bioTimerTxt").textContent = "";
   }
 }
 $("bioTimerBtn").onclick = () => {
