@@ -227,7 +227,7 @@
     <dialog id="bioTimerDlg"><b>Nutrient timer</b>
       <div class="small">Tap ON when the panel's cycle starts, OFF when it stops.</div>
       <div class="result" id="bioTimerTxt"></div>
-      <div class="db"><button class="p" id="bioTimerBtn" type="button"></button><button id="bioTimerClose" type="button">Close</button></div></dialog>
+      <div class="db"><button class="p" id="bioTimerBtn" type="button"></button><button id="bioTimerUse" type="button" hidden>Put in Timer boxes</button><button id="bioTimerClose" type="button">Close</button></div></dialog>
     <div class="result" id="bioResult"></div>
     <div id="bioInfo"></div>
   </section>
@@ -505,12 +505,16 @@ addField($("sampleFields"), SAMPLE_INFO);
 }
 inputs.treatedBy = document.createElement("input"); inputs.treatedBy.type = "hidden"; $("treatBtn").after(inputs.treatedBy);
 BIO.forEach(f => addField($("bioFields"), f)); addField($("bioInfo"), BIO_INFO);
+{ // ⏱ nutrient timer, right after the Timer ON label
+  const sw = document.createElement("button"); sw.type = "button"; sw.id = "bioStopBtn"; sw.className = "tbtn"; sw.textContent = "⏱"; sw.title = "Nutrient timer";
+  sw.style.cssText = "display:inline;width:auto;padding:0 4px;margin-left:6px;font-size:14px;line-height:1;vertical-align:baseline;border:0;background:none;box-shadow:none";
+  $("f_onSec").closest(".row").querySelector("label").append(sw); // inside the label: stays on the label line, no layout change
+}
 { // 🔩 next to Biofilter info: its own parts list, picked parts go into that box
   const ta = inputs.bioInfo, w = document.createElement("div"); w.className = "hrswrap top"; ta.closest(".row").classList.add("stack"); ta.replaceWith(w);
   const b = document.createElement("button"); b.type = "button"; b.id = "bioPartsBtn"; b.className = "tbtn"; b.textContent = "🔩"; b.title = "Biofilter parts";
   b.onclick = () => openParts("bio");
-  const sw = document.createElement("button"); sw.type = "button"; sw.id = "bioStopBtn"; sw.className = "tbtn"; sw.textContent = "⏱"; sw.title = "Nutrient timer";
-  const col = document.createElement("div"); col.style.cssText = "display:flex;flex-direction:column;gap:4px"; col.append(b, sw);
+  const col = document.createElement("div"); col.style.cssText = "display:flex;flex-direction:column;gap:4px"; col.append(b);
   w.append(ta, col);
 }
 for (const [k, id] of [["scrubSystem", "f_scrubSystem"], ["carbSystem", "f_carbSystem"]]) {
@@ -2396,17 +2400,23 @@ function bioTimerUi() {
   if (bioT.start) {
     $("bioTimerBtn").textContent = "■ Nutrient OFF";
     $("bioTimerBtn").disabled = false;
+    $("bioTimerBtn").hidden = false;
+    $("bioTimerUse").hidden = true;
     $("bioTimerTxt").textContent = `Nutrient ON for ${Math.floor((now - bioT.start) / 1000)} s so far.`;
   } else if (bioT.stopAt) {
     const off = Math.floor(((bioT.offEnd ?? now) - bioT.stopAt) / 1000);
-    $("bioTimerBtn").textContent = bioT.offEnd ? "Done" : "■ Stop";
-    $("bioTimerBtn").disabled = !!bioT.offEnd;
+    $("bioTimerBtn").textContent = "■ Stop";
+    $("bioTimerBtn").disabled = false;
+    $("bioTimerBtn").hidden = !!bioT.offEnd;
+    $("bioTimerUse").hidden = !bioT.offEnd;
     $("bioTimerTxt").textContent = bioT.offEnd
       ? `ON ${bioT.lastOn} s. OFF ${bioMmss(off)} (stopped).`
       : `ON ${bioT.lastOn} s. OFF ${bioMmss(off)} so far.`;
   } else {
     $("bioTimerBtn").textContent = "▶ Nutrient ON";
     $("bioTimerBtn").disabled = false;
+    $("bioTimerBtn").hidden = false;
+    $("bioTimerUse").hidden = true;
     $("bioTimerTxt").textContent = "";
   }
 }
@@ -2418,6 +2428,13 @@ $("bioTimerBtn").onclick = () => {
   bioTimerUi();
 };
 setInterval(() => { if (bioT.start || (bioT.stopAt && !bioT.offEnd)) bioTimerUi(); }, 1000);
+$("bioTimerUse").onclick = () => {
+  const off = Math.floor(((bioT.offEnd ?? Date.now()) - bioT.stopAt) / 1000);
+  const setBox = (id, v) => { const el = $(id); el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); };
+  setBox("f_onSec", String(bioT.lastOn));
+  setBox("f_offMin", String(Math.round(off / 60 * 100) / 100));
+  $("bioTimerDlg").close();
+};
 $("bioStopBtn").onclick = () => { bioTimerUi(); $("bioTimerDlg").showModal(); };
 $("bioTimerClose").onclick = () => $("bioTimerDlg").close();
 $("bioTimerDlg").addEventListener("close", () => { bioT = { start: null, stopAt: null, lastOn: null, offEnd: null }; });
