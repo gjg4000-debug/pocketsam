@@ -289,7 +289,7 @@
       Tank levels from the monitoring export don't go here: use <a href="tanks.html">Tank forecast</a> → Import levels.</p>
     <input type="file" id="importFile" accept=".json,.txt,.csv,application/json,text/plain,text/csv" hidden>
   </section>
-  <p class="hint version">Pocket SAM version <span id="appVersion">2026-10-03 (v20.1)</span></p>
+  <p class="hint version">Pocket SAM version <span id="appVersion">2026-10-03 (v20.3)</span></p>
   <p class="hint version"><a href="#" id="demoLink" hidden>Load demo county</a></p>
   <p class="hint version"><a href="#" id="persLink">🔒 Personal</a></p>
   <p class="hint version"><a href="#" id="dynLink">Dynamics test: off</a><span id="bkLink" hidden></span><span id="dayLink" hidden></span></p>
@@ -505,12 +505,15 @@ addField($("sampleFields"), SAMPLE_INFO);
 }
 inputs.treatedBy = document.createElement("input"); inputs.treatedBy.type = "hidden"; $("treatBtn").after(inputs.treatedBy);
 BIO.forEach(f => addField($("bioFields"), f)); addField($("bioInfo"), BIO_INFO);
+{ // ⏱ nutrient timer, right after the Timer ON label
+  const sw = document.createElement("button"); sw.type = "button"; sw.id = "bioStopBtn"; sw.className = "tbtn"; sw.textContent = "⏱"; sw.title = "Nutrient timer";
+  $("f_onSec").closest(".row").querySelector("label").after(sw);
+}
 { // 🔩 next to Biofilter info: its own parts list, picked parts go into that box
   const ta = inputs.bioInfo, w = document.createElement("div"); w.className = "hrswrap top"; ta.closest(".row").classList.add("stack"); ta.replaceWith(w);
   const b = document.createElement("button"); b.type = "button"; b.id = "bioPartsBtn"; b.className = "tbtn"; b.textContent = "🔩"; b.title = "Biofilter parts";
   b.onclick = () => openParts("bio");
-  const sw = document.createElement("button"); sw.type = "button"; sw.id = "bioStopBtn"; sw.className = "tbtn"; sw.textContent = "⏱"; sw.title = "Nutrient timer";
-  const col = document.createElement("div"); col.style.cssText = "display:flex;flex-direction:column;gap:4px"; col.append(b, sw);
+  const col = document.createElement("div"); col.style.cssText = "display:flex;flex-direction:column;gap:4px"; col.append(b);
   w.append(ta, col);
 }
 for (const [k, id] of [["scrubSystem", "f_scrubSystem"], ["carbSystem", "f_carbSystem"]]) {
@@ -2396,17 +2399,20 @@ function bioTimerUi() {
   if (bioT.start) {
     $("bioTimerBtn").textContent = "■ Nutrient OFF";
     $("bioTimerBtn").disabled = false;
+    $("bioTimerBtn").hidden = false;
     $("bioTimerTxt").textContent = `Nutrient ON for ${Math.floor((now - bioT.start) / 1000)} s so far.`;
   } else if (bioT.stopAt) {
     const off = Math.floor(((bioT.offEnd ?? now) - bioT.stopAt) / 1000);
-    $("bioTimerBtn").textContent = bioT.offEnd ? "Done" : "■ Stop";
-    $("bioTimerBtn").disabled = !!bioT.offEnd;
+    $("bioTimerBtn").textContent = "■ Stop";
+    $("bioTimerBtn").disabled = false;
+    $("bioTimerBtn").hidden = !!bioT.offEnd;
     $("bioTimerTxt").textContent = bioT.offEnd
       ? `ON ${bioT.lastOn} s. OFF ${bioMmss(off)} (stopped).`
       : `ON ${bioT.lastOn} s. OFF ${bioMmss(off)} so far.`;
   } else {
     $("bioTimerBtn").textContent = "▶ Nutrient ON";
     $("bioTimerBtn").disabled = false;
+    $("bioTimerBtn").hidden = false;
     $("bioTimerTxt").textContent = "";
   }
 }
