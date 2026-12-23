@@ -287,7 +287,7 @@
       Tank levels from the monitoring export don't go here: use <a href="tanks.html">Tank forecast</a> → Import levels.</p>
     <input type="file" id="importFile" accept=".json,.txt,.csv,application/json,text/plain,text/csv" hidden>
   </section>
-  <p class="hint version">Pocket SAM version <span id="appVersion">2026-10-03 (v20.2)</span></p>
+  <p class="hint version">Pocket SAM version <span id="appVersion">2026-10-03 (v20.3)</span></p>
   <p class="hint version"><a href="#" id="demoLink" hidden>Load demo county</a></p>
   <p class="hint version"><a href="#" id="persLink">🔒 Personal</a></p>
   <p class="hint version"><a href="#" id="dynLink">Dynamics test: off</a><span id="bkLink" hidden></span><span id="dayLink" hidden></span></p>
@@ -2382,31 +2382,28 @@ window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault()
    SAVE / CONFIRM / DELETE / IMPORT queue a change and send it right away (or when signal comes back).
    REFRESH sends anything waiting and pulls in everyone's latest. The link + password stay on this device. */
 const SYNC_KEY = "pocketsam-sync", QUEUE_KEY = "pocketsam-queue";
-// Nutrient timer on the biofilter: tap ON when the panel's cycle starts, OFF when it stops.
-// Stored on this phone only, per site, one cycle at a time (not saved to the sheet or CSV).
-const BIO_TIMER = "pocketsam-biotimer";
-const bioTimerKey = () => county + "|" + site;
-const bioTimerState = () => (lsGet(BIO_TIMER, {}))[bioTimerKey()] || {};
-function bioTimerSave(st) { const all = lsGet(BIO_TIMER, {}); all[bioTimerKey()] = st; lsSet(BIO_TIMER, all); }
+// Nutrient timer on the biofilter: a quick check when the panel is set or changed.
+// Tap ON when the panel's cycle starts, OFF when it stops. Kept only while this page is open; nothing is saved.
+let bioT = { start: null, stopAt: null, lastOn: null, lastOff: null };
 function bioTimerUi() {
-  const st = bioTimerState(), rec = currentRecord() || {};
+  const rec = currentRecord() || {};
   const pOn = num(rec.onSec), pOff = num(rec.offMin);
   const panel = pOn != null && pOff != null ? `Panel set: ON ${pOn} s, OFF ${pOff} min.` : "Enter the panel's ON seconds and OFF minutes above to compare.";
-  if (st.start) {
+  if (bioT.start) {
     $("bioTimerBtn").textContent = "■ Nutrient OFF";
-    $("bioTimerTxt").textContent = `Nutrient ON for ${Math.floor((Date.now() - st.start) / 1000)} s so far. ${panel}`;
+    $("bioTimerTxt").textContent = `Nutrient ON for ${Math.floor((Date.now() - bioT.start) / 1000)} s so far. ${panel}`;
   } else {
     $("bioTimerBtn").textContent = "▶ Nutrient ON";
-    $("bioTimerTxt").textContent = (st.lastOn != null ? `Last cycle: ON ${st.lastOn} s${st.lastOff != null ? `, after OFF ${st.lastOff} min` : ""}. ` : "No cycle timed yet. ") + panel;
+    $("bioTimerTxt").textContent = (bioT.lastOn != null ? `Timed: ON ${bioT.lastOn} s${bioT.lastOff != null ? `, OFF ${bioT.lastOff} min before it` : ""}. ` : "Not timed yet. ") + panel;
   }
 }
 $("bioTimerBtn").onclick = () => {
-  const st = bioTimerState(), now = Date.now();
-  if (!st.start) bioTimerSave({ ...st, start: now, lastOff: st.stopAt ? Math.round((now - st.stopAt) / 6000) / 10 : null });
-  else bioTimerSave({ lastOn: Math.round((now - st.start) / 1000), lastOff: st.lastOff ?? null, stopAt: now });
+  const now = Date.now();
+  if (!bioT.start) bioT = { ...bioT, start: now, lastOff: bioT.stopAt ? Math.round((now - bioT.stopAt) / 6000) / 10 : null };
+  else bioT = { start: null, stopAt: now, lastOn: Math.round((now - bioT.start) / 1000), lastOff: bioT.lastOff };
   bioTimerUi();
 };
-setInterval(() => { if (bioTimerState().start) bioTimerUi(); }, 1000);
+setInterval(() => { if (bioT.start) bioTimerUi(); }, 1000);
 const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 let syncCfg = lsGet(SYNC_KEY, null);        // { url, pass, last }
